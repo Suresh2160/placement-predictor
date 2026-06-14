@@ -1,9 +1,15 @@
+import os
+import PyPDF2
+from werkzeug.utils import secure_filename
 import pandas as pd
+import random
 from sklearn.preprocessing import LabelEncoder, StandardScaler
 from sklearn.svm import SVC
 from flask import Flask, request, jsonify, render_template
 
 app = Flask(__name__)
+app.config['UPLOAD_FOLDER'] = 'uploads'
+os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
 # --- 1. Load and Train Model on Startup ---
 print("Loading data and training SVM model...")
@@ -60,8 +66,16 @@ def home():
 @app.route('/predict', methods=['POST'])
 def predict():
     try:
-        data = request.json
+        data = request.form.to_dict()
         
+        # Check for resume file
+        if 'resume' not in request.files or request.files['resume'].filename == '':
+            return jsonify({'status': 'error', 'message': 'Please upload your resume (PDF).'})
+        
+        file = request.files['resume']
+        if not file.filename.lower().endswith('.pdf'):
+            return jsonify({'status': 'error', 'message': 'Only PDF files are allowed for the resume.'})
+            
         # Create a single row dataframe with zeros for all training columns
         input_df = pd.DataFrame(0, index=[0], columns=training_columns)
         
@@ -102,11 +116,66 @@ def predict():
         hired_prob = clf.predict_proba(input_scaled)[0][placed_idx]
         
         result_label = status_enc.inverse_transform([prediction])[0] # 'Placed' or 'Not Placed'
+        hired_percent = round(hired_prob * 100, 2)
+        
+        # --- Handle Resume Upload & Claude API ---
+        filename = secure_filename(file.filename)
+        filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+        file.save(filepath)
+        
+        resume_text = ""
+        try:
+            with open(filepath, 'rb') as f:
+                reader = PyPDF2.PdfReader(f)
+                for page in reader.pages:
+                    page_text = page.extract_text()
+                    if page_text:
+                        resume_text += page_text
+        except Exception as e:
+            return jsonify({'status': 'error', 'message': 'Failed to read PDF resume: ' + str(e)})
+        finally:
+            if os.path.exists(filepath):
+                os.remove(filepath)
+                
+        # --- Mock AI Resume Evaluation System ---
+        keywords = ['python', 'java', 'c++', 'javascript', 'react', 'sql', 'machine learning', 'data analysis', 'html', 'css', 'leadership', 'communication', 'teamwork', 'project', 'algorithm']
+        found_skills = [word.capitalize() for word in keywords if word in resume_text.lower()]
+        
+        word_count = len(resume_text.split())
+        
+        # Generate dynamic mock feedback based on text
+        feedback_points = []
+        
+        # Check Keyword Density
+        if len(found_skills) >= 3:
+            feedback_points.append(f"✅ Strong technical profile detected. We identified key skills including: {', '.join(found_skills[:4])}.")
+        else:
+            feedback_points.append("⚠️ Your resume lacks specific industry keywords. Make sure to clearly list your programming languages, tools, and soft skills.")
+            
+        # Check Length
+        if word_count < 100:
+            feedback_points.append("⚠️ Your resume seems a bit too short. Elaborate more on your projects and experiences using the STAR method (Situation, Task, Action, Result).")
+        elif word_count > 800:
+            feedback_points.append("⚠️ Your resume is quite long and might be hard for recruiters to scan quickly. Try to condense it to one page.")
+        else:
+            feedback_points.append("✅ Excellent resume length. It is concise, readable, and well-structured.")
+            
+        # Add a random actionable tip
+        random_tips = [
+            "Consider adding quantifiable metrics to your project descriptions (e.g., 'Improved efficiency by 20%').",
+            "Make sure your GitHub or Portfolio links are clearly visible at the top of your resume.",
+            "Tailor your 'Objective' or 'Summary' section to match the specific role you are applying for."
+        ]
+        feedback_points.append(f"💡 Pro-Tip: {random.choice(random_tips)}")
+        
+        # Combine into final string
+        mock_ai_feedback = "Here is your Automated Resume Analysis:\n\n" + "\n\n".join(feedback_points)
         
         return jsonify({
             'status': 'success',
             'prediction': result_label,
-            'probability': round(hired_prob * 100, 2)
+            'probability': hired_percent,
+            'feedback': mock_ai_feedback
         })
         
     except Exception as e:

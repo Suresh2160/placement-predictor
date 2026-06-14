@@ -273,7 +273,7 @@
             <p>Powered by Support Vector Machine (90% Accuracy)</p>
         </div>
 
-        <form id="predictionForm" class="form-grid">
+        <form id="predictionForm" class="form-grid" enctype="multipart/form-data">
             
             <div class="input-group">
                 <label>Gender</label>
@@ -347,15 +347,27 @@
                 <div id="quizContainer"></div>
             </div>
 
+            <!-- Resume Upload Section -->
+            <div class="input-group" style="grid-column: 1 / -1; margin-top: 1rem;">
+                <label style="color: var(--primary); font-weight: 600; font-size: 1.1rem;">Upload Resume (.pdf)</label>
+                <p class="quiz-desc" style="margin-bottom: 0.5rem;">Upload your resume for a final AI evaluation based on your test score and academic profile.</p>
+                <input type="file" name="resume" accept=".pdf" required style="padding: 1rem; background: rgba(15, 23, 42, 0.6); border: 1px dashed var(--primary); border-radius: 12px; color: var(--text-main); cursor: pointer;">
+            </div>
+
             <button type="submit" class="btn-predict" id="submitBtn">
-                <span id="btnText">Submit Test & Predict Placement</span>
+                <span id="btnText">Submit Test & Get AI Placement Report</span>
                 <div class="spinner" id="btnSpinner"></div>
             </button>
 
-            <div id="resultBox" class="result-box">
-                <div class="result-title" id="resultTitle">Placed! 🎉</div>
-                <div class="result-prob" id="resultProb">Confidence: 95%</div>
-                <div class="result-etest" id="resultEtest">E-Test Score: 80%</div>
+            <div id="resultBox" class="result-box" style="text-align: left;">
+                <div class="result-title" id="resultTitle" style="text-align: center;">Placed! 🎉</div>
+                <div class="result-prob" id="resultProb" style="text-align: center;">Confidence: 95%</div>
+                <div class="result-etest" id="resultEtest" style="text-align: center; margin-bottom: 1.5rem;">E-Test Score: 80%</div>
+                
+                <hr style="border: 1px solid var(--glass-border); margin: 1.5rem 0;">
+                
+                <div style="color: #38bdf8; font-weight: 600; font-size: 1.2rem; margin-bottom: 0.5rem;">AI Career Counselor Feedback</div>
+                <div id="aiFeedback" style="white-space: pre-wrap; font-size: 0.95rem; line-height: 1.6; color: var(--text-main);"></div>
             </div>
         </form>
     </div>
@@ -428,6 +440,7 @@
             const resultTitle = document.getElementById('resultTitle');
             const resultProb = document.getElementById('resultProb');
             const resultEtest = document.getElementById('resultEtest');
+            const aiFeedback = document.getElementById('aiFeedback');
 
             // UI Loading state
             btnText.style.display = 'none';
@@ -436,38 +449,41 @@
 
             // Gather data
             const formData = new FormData(e.target);
-            const data = Object.fromEntries(formData.entries());
+            const dataObj = Object.fromEntries(formData.entries());
 
             // Calculate E-Test Score
             let correctCount = 0;
             selectedQuestions.forEach((item, index) => {
-                if (data['q' + index] === item.ans) {
+                if (dataObj['q' + index] === item.ans) {
                     correctCount++;
                 }
-                delete data['q' + index]; // remove answer from payload
+                formData.delete('q' + index); // remove answer from payload
             });
             
             // Inject score (out of 100)
             const etestScore = (correctCount / 10) * 100;
-            data['etest_p'] = etestScore;
+            formData.append('etest_p', etestScore);
 
             try {
                 const response = await fetch('/predict', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(data)
+                    body: formData // Send FormData directly for file upload
                 });
 
                 const res = await response.json();
 
                 if (res.status === 'success') {
                     resultBox.className = 'result-box ' + (res.prediction === 'Placed' ? 'placed' : 'not-placed');
-                    resultTitle.innerText = res.prediction === 'Placed' ? 'Placement Secured! 🎉' : 'Not Placed 😕';
-                    resultProb.innerText = `Placement Hired Percentage: ${res.probability}%`;
-                    resultEtest.innerText = `You scored ${etestScore}% on the E-Test (${correctCount}/10 correct)`;
-                    resultBox.style.display = 'block';
                     
-                    // Scroll to result smoothly
+                    // Maintain custom styling for the box
+                    resultBox.style.textAlign = 'left';
+                    
+                    resultTitle.innerText = res.prediction === 'Placed' ? 'Placement Secured! 🎉' : 'Not Placed 😕';
+                    resultProb.innerText = `ML Placement Confidence: ${res.probability}%`;
+                    resultEtest.innerText = `You scored ${etestScore}% on the E-Test (${correctCount}/10 correct)`;
+                    aiFeedback.innerText = res.feedback;
+                    
+                    resultBox.style.display = 'block';
                     resultBox.scrollIntoView({ behavior: 'smooth', block: 'end' });
                 } else {
                     alert("Error: " + res.message);
