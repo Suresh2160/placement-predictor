@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Placement Predictor</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --glass-bg: rgba(30, 41, 59, 0.7);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --primary: #38bdf8;
+            --primary-hover: #0ea5e9;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --success: #10b981;
+            --danger: #ef4444;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Outfit', sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            background-image: radial-gradient(circle at top right, #1e3a8a, transparent 40%),
+                              radial-gradient(circle at bottom left, #0f766e, transparent 40%);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+            background-attachment: fixed;
+        }
+
+        .container {
+            background: var(--glass-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            padding: 3rem;
+            width: 100%;
+            max-width: 800px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            animation: fadeIn 0.8s ease-out;
+            margin: 2rem 0;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 2.5rem;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+            background: linear-gradient(to right, #38bdf8, #818cf8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .header p {
+            color: var(--text-muted);
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1.5rem;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        label {
+            font-size: 0.9rem;
+            font-weight: 400;
+            color: var(--text-muted);
+        }
+
+        input[type="number"], select {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid var(--glass-border);
+            color: var(--text-main);
+            padding: 0.8rem 1rem;
+            border-radius: 12px;
+            font-size: 1rem;
+            outline: none;
+            transition: all 0.3s ease;
+            width: 100%;
+        }
+
+        input[type="number"]:focus, select:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+        }
+
+        option {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+        }
+
+        .btn-predict {
+            grid-column: 1 / -1;
+            background: linear-gradient(to right, var(--primary), #818cf8);
+            color: white;
+            border: none;
+            padding: 1rem;
+            border-radius: 12px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 1.5rem;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .btn-predict:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px -10px rgba(56, 189, 248, 0.5);
+        }
+
+        .btn-predict:active {
+            transform: translateY(0);
+        }
+
+        .result-box {
+            grid-column: 1 / -1;
+            margin-top: 1.5rem;
+            padding: 1.5rem;
+            border-radius: 12px;
+            text-align: center;
+            display: none;
+            animation: fadeIn 0.4s ease-out;
+        }
+
+        .result-box.placed {
+            background: rgba(16, 185, 129, 0.1);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+            color: var(--success);
+        }
+
+        .result-box.not-placed {
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            color: var(--danger);
+        }
+        
+        .result-title {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+        }
+        
+        .result-prob {
+            font-size: 0.9rem;
+            opacity: 0.8;
+        }
+        
+        .result-etest {
+            margin-top: 0.5rem;
+            font-size: 0.9rem;
+            color: var(--primary);
+        }
+
+        .spinner {
+            display: none;
+            width: 24px;
+            height: 24px;
+            border: 3px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            border-top-color: white;
+            animation: spin 1s ease-in-out infinite;
+            margin: 0 auto;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Quiz Styles */
+        .quiz-section {
+            grid-column: 1 / -1;
+            margin-top: 2rem;
+            padding-top: 2rem;
+            border-top: 1px solid var(--glass-border);
+        }
+        
+        .quiz-section h3 {
+            margin-bottom: 0.5rem;
+            color: var(--primary);
+            font-weight: 600;
+        }
+        
+        .quiz-desc {
+            color: var(--text-muted);
+            margin-bottom: 2rem;
+            font-size: 0.9rem;
+        }
+
+        .question-block {
+            margin-bottom: 2rem;
+            background: rgba(15, 23, 42, 0.3);
+            padding: 1.5rem;
+            border-radius: 12px;
+            border: 1px solid var(--glass-border);
+        }
+
+        .question-text {
+            font-size: 1.1rem;
+            margin-bottom: 1rem;
+            color: var(--text-main);
+            font-weight: 400;
+        }
+
+        .options-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.8rem;
+        }
+
+        .option-label {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid var(--glass-border);
+            padding: 1rem;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 0.95rem;
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+        }
+
+        .option-label:hover {
+            border-color: var(--primary);
+            background: rgba(56, 189, 248, 0.1);
+        }
+        
+        .option-label input[type="radio"] {
+            margin: 0;
+            width: 18px;
+            height: 18px;
+            accent-color: var(--primary);
+        }
+
+        @media (max-width: 600px) {
+            .options-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="header">
+            <h1>AI Placement Predictor</h1>
+            <p>Powered by Support Vector Machine (90% Accuracy)</p>
+        </div>
+
+        <form id="predictionForm" class="form-grid">
+            
+            <div class="input-group">
+                <label>Gender</label>
+                <select name="gender" required>
+                    <option value="M">Male</option>
+                    <option value="F">Female</option>
+                </select>
+            </div>
+
+            <div class="input-group">
+                <label>SSC Percentage (10th)</label>
+                <input type="number" step="0.01" name="ssc_p" placeholder="e.g. 85.50" required min="0" max="100">
+            </div>
+
+            <div class="input-group">
+                <label>SSC Board</label>
+                <select name="ssc_b" required>
+                    <option value="Central">Central</option>
+                    <option value="Others">Others</option>
+                </select>
+            </div>
+
+            <div class="input-group">
+                <label>HSC Percentage (12th)</label>
+                <input type="number" step="0.01" name="hsc_p" placeholder="e.g. 82.00" required min="0" max="100">
+            </div>
+
+            <div class="input-group">
+                <label>HSC Board</label>
+                <select name="hsc_b" required>
+                    <option value="Central">Central</option>
+                    <option value="Others">Others</option>
+                </select>
+            </div>
+
+            <div class="input-group">
+                <label>HSC Specialization</label>
+                <select name="hsc_s" required>
+                    <option value="Science">Science</option>
+                    <option value="Commerce">Commerce</option>
+                    <option value="Arts">Arts</option>
+                </select>
+            </div>
+
+            <div class="input-group">
+                <label>Degree Percentage</label>
+                <input type="number" step="0.01" name="degree_p" placeholder="e.g. 75.00" required min="0" max="100">
+            </div>
+
+            <div class="input-group">
+                <label>Degree Type</label>
+                <select name="degree_t" required>
+                    <option value="Sci&Tech">Sci & Tech</option>
+                    <option value="Comm&Mgmt">Comm & Mgmt</option>
+                    <option value="Others">Others</option>
+                </select>
+            </div>
+
+            <div class="input-group">
+                <label>Work Experience</label>
+                <select name="workex" required>
+                    <option value="Yes">Yes</option>
+                    <option value="No">No</option>
+                </select>
+            </div>
+
+            <!-- Quiz Section -->
+            <div class="quiz-section" id="quizSection">
+                <h3>Employability Aptitude Test</h3>
+                <p class="quiz-desc">Answer these 10 logic and math questions. Your score will be automatically calculated as your E-Test Percentage.</p>
+                <div id="quizContainer"></div>
+            </div>
+
+            <button type="submit" class="btn-predict" id="submitBtn">
+                <span id="btnText">Submit Test & Predict Placement</span>
+                <div class="spinner" id="btnSpinner"></div>
+            </button>
+
+            <div id="resultBox" class="result-box">
+                <div class="result-title" id="resultTitle">Placed! 🎉</div>
+                <div class="result-prob" id="resultProb">Confidence: 95%</div>
+                <div class="result-etest" id="resultEtest">E-Test Score: 80%</div>
+            </div>
+        </form>
+    </div>
+
+    <script>
+        // Question Bank
+        const questionBank = [
+            {q: "What is 15% of 80?", options: ["10", "12", "15", "18"], ans: "12"},
+            {q: "If A is brother of B, and B is sister of C. How is A related to C?", options: ["Brother", "Father", "Uncle", "Cousin"], ans: "Brother"},
+            {q: "Find the missing number in series: 2, 6, 12, 20, ?", options: ["24", "28", "30", "32"], ans: "30"},
+            {q: "A train running at 72 km/hr crosses a pole in 10 seconds. What is its length?", options: ["150m", "200m", "250m", "300m"], ans: "200m"},
+            {q: "Synonym of 'Abundant' is:", options: ["Scarce", "Plentiful", "Rare", "Short"], ans: "Plentiful"},
+            {q: "What comes next: A, C, F, J, O, ?", options: ["S", "T", "U", "V"], ans: "U"},
+            {q: "A works twice as fast as B. If both work together they finish in 12 days. How long would B take alone?", options: ["24", "30", "36", "48"], ans: "36"},
+            {q: "Antonym of 'Diligent' is:", options: ["Lazy", "Active", "Smart", "Clever"], ans: "Lazy"},
+            {q: "Solve: 8 + 8 ÷ 8 + 8 x 8 - 8 =", options: ["64", "65", "72", "8"], ans: "65"},
+            {q: "Which word does NOT belong?", options: ["Apple", "Banana", "Carrot", "Mango"], ans: "Carrot"},
+            {q: "If 5 machines make 5 widgets in 5 minutes, how long do 100 machines take to make 100 widgets?", options: ["5 mins", "100 mins", "50 mins", "1 min"], ans: "5 mins"},
+            {q: "Which fraction is the largest?", options: ["1/2", "3/4", "5/8", "7/10"], ans: "3/4"},
+            {q: "Choose the correctly spelled word:", options: ["Accomodate", "Acommodate", "Accommodate", "Acomodate"], ans: "Accommodate"},
+            {q: "Find the odd one out:", options: ["Triangle", "Square", "Circle", "Rectangle"], ans: "Circle"},
+            {q: "If x + 3 = 8, what is the value of 2x?", options: ["5", "10", "16", "20"], ans: "10"},
+            {q: "How many months have 28 days?", options: ["1", "6", "All of them", "Depends on leap year"], ans: "All of them"},
+            {q: "What is the next prime number after 7?", options: ["9", "10", "11", "13"], ans: "11"}
+        ];
+
+        // Shuffle logic
+        function shuffle(array) {
+            let currentIndex = array.length, randomIndex;
+            while (currentIndex != 0) {
+                randomIndex = Math.floor(Math.random() * currentIndex);
+                currentIndex--;
+                [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+            }
+            return array;
+        }
+
+        const selectedQuestions = shuffle([...questionBank]).slice(0, 10);
+        const quizContainer = document.getElementById('quizContainer');
+
+        selectedQuestions.forEach((item, index) => {
+            const qDiv = document.createElement('div');
+            qDiv.className = 'question-block';
+            
+            // Shuffle options for better randomness
+            const shuffledOptions = shuffle([...item.options]);
+            
+            let optionsHtml = shuffledOptions.map(opt => `
+                <label class="option-label">
+                    <input type="radio" name="q${index}" value="${opt}" required>
+                    ${opt}
+                </label>
+            `).join('');
+            
+            qDiv.innerHTML = `
+                <div class="question-text">${index + 1}. ${item.q}</div>
+                <div class="options-grid">
+                    ${optionsHtml}
+                </div>
+            `;
+            quizContainer.appendChild(qDiv);
+        });
+
+        document.getElementById('predictionForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const btnText = document.getElementById('btnText');
+            const btnSpinner = document.getElementById('btnSpinner');
+            const resultBox = document.getElementById('resultBox');
+            const resultTitle = document.getElementById('resultTitle');
+            const resultProb = document.getElementById('resultProb');
+            const resultEtest = document.getElementById('resultEtest');
+
+            // UI Loading state
+            btnText.style.display = 'none';
+            btnSpinner.style.display = 'block';
+            resultBox.style.display = 'none';
+
+            // Gather data
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData.entries());
+
+            // Calculate E-Test Score
+            let correctCount = 0;
+            selectedQuestions.forEach((item, index) => {
+                if (data['q' + index] === item.ans) {
+                    correctCount++;
+                }
+                delete data['q' + index]; // remove answer from payload
+            });
+            
+            // Inject score (out of 100)
+            const etestScore = (correctCount / 10) * 100;
+            data['etest_p'] = etestScore;
+
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+
+                const res = await response.json();
+
+                if (res.status === 'success') {
+                    resultBox.className = 'result-box ' + (res.prediction === 'Placed' ? 'placed' : 'not-placed');
+                    resultTitle.innerText = res.prediction === 'Placed' ? 'Placement Secured! 🎉' : 'Not Placed 😕';
+                    resultProb.innerText = `Placement Hired Percentage: ${res.probability}%`;
+                    resultEtest.innerText = `You scored ${etestScore}% on the E-Test (${correctCount}/10 correct)`;
+                    resultBox.style.display = 'block';
+                    
+                    // Scroll to result smoothly
+                    resultBox.scrollIntoView({ behavior: 'smooth', block: 'end' });
+                } else {
+                    alert("Error: " + res.message);
+                }
+            } catch (err) {
+                alert("Failed to connect to the server.");
+            } finally {
+                // UI Reset state
+                btnText.style.display = 'block';
+                btnSpinner.style.display = 'none';
+            }
+        });
+    </script>
+</body>
+</html>
